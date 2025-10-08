@@ -13,15 +13,15 @@ all_clients_require_mod = true
 api_version = 10
 
 configuration_options = {{
-    name = "onground_first",
-    hover = "To plant seeds on the ground with higher priority than in containers.",
+    name = "enable_auto_plant",
+    hover = "Enable auto plant.",
     options = {{
-        description = "True", 
-        hover = "Seeds on the ground first",
+        description = "Enable", 
+        hover = "Enable auto plant.",
         data = true
     }, {
-        description = "False",
-        hover = "Seeds in containers first",
+        description = "Disable",
+        hover = "Disable auto plant.",
         data = false
     }},
     default = true

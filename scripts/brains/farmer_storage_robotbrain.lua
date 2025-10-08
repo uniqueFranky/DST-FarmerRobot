@@ -53,7 +53,7 @@ local function FindFirstEntityWithTag(inst, tag)
     return nil
 end
 
-local function FindItemToPickup_filter(inst, item, match_item)
+local function FindSeedToPickup_filter(inst, item, match_item)
     -- Ignore ourself and other storage robots.
     if item:HasTag("storagerobot") then
         return
@@ -107,7 +107,7 @@ local PICKUP_MUST_TAGS =
     "deployedfarmplant"
 }
 
-local function FindItemToPickup(inst, match_item)
+local function FindSeedToPickup(inst, match_item)
     local x, y, z    = inst.Transform:GetWorldPosition()
     local sx, xy, sz = StorageRobotCommon.GetSpawnPoint(inst):Get()
 
@@ -115,7 +115,7 @@ local function FindItemToPickup(inst, match_item)
 
     for i, ent in ipairs(ents) do
         if ent:GetDistanceSqToPoint(sx, xy, sz) <= TUNING.STORAGE_ROBOT_WORK_RADIUS * TUNING.STORAGE_ROBOT_WORK_RADIUS then
-            local item = FindItemToPickup_filter(inst, ent, match_item)
+            local item = FindSeedToPickup_filter(inst, ent, match_item)
             if item ~= nil then
                 return item
             end
@@ -123,7 +123,10 @@ local function FindItemToPickup(inst, match_item)
     end
 end
 
-local function PickUpAction(inst)
+local function PickUpSeedAction(inst)
+    if not mods.FarmerRobot.ENABLE_PLANT then 
+        return 
+    end
 	if inst.LOW_BATTERY_GOHOME and
 		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
 		StorageRobotCommon.GetSpawnPoint(inst)
@@ -147,7 +150,7 @@ local function PickUpAction(inst)
 
     ----------------
 
-    item = FindItemToPickup(inst, item)
+    item = FindSeedToPickup(inst, item)
 
     if item == nil then
         return
@@ -165,7 +168,10 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
-local function StoreItemAction(inst)
+local function PlantAction(inst)
+    if not mods.FarmerRobot.ENABLE_PLANT then 
+        return 
+    end
 	if inst.LOW_BATTERY_GOHOME and
 		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
 		StorageRobotCommon.GetSpawnPoint(inst)
@@ -220,6 +226,13 @@ end
 ---------------------------------------------------------------------------------------------------
 
 local function TendToPlantAction(inst)
+    if inst.LOW_BATTERY_GOHOME and
+		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
+		StorageRobotCommon.GetSpawnPoint(inst)
+	then
+		return
+	end
+
     local plant = FindFirstEntityWithTag(inst, "tendable_farmplant")
     if plant == nil then
         return
@@ -234,8 +247,8 @@ function StorageRobotBrain:OnStart()
     {
         WhileNode( function() return not self.inst.sg:HasAnyStateTag("busy", "broken") end, "NO BRAIN WHEN BUSY OR BROKEN",
             PriorityNode({
-                DoAction( self.inst, PickUpAction,      "Pick Up Item",    true ),
-                DoAction( self.inst, StoreItemAction,   "Store Item",      true ),
+                DoAction( self.inst, PickUpSeedAction,      "Pick Up Seed",    true ),
+                DoAction( self.inst, PlantAction,       "Plant Seed",      true ),
                 DoAction( self.inst, TendToPlantAction, "Tend to Plant",   true ),
                 DoAction( self.inst, GoHomeAction,      "Return to spawn", true ),
 				ParallelNode{
