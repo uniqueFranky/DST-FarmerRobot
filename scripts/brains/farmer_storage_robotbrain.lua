@@ -61,9 +61,12 @@ local function FindItemToPickup_filter(inst, item, match_item)
 
     if not (item.components.inventoryitem ~= nil and
         item.components.inventoryitem.canbepickedup and
-        item.components.inventoryitem.cangoincontainer and
-        not item.components.inventoryitem:IsHeld())
+        item.components.inventoryitem.cangoincontainer)
     then
+        return
+    end
+
+    if item.components.inventoryitem:IsHeld() and item.components.inventoryitem.owner.components.inventory ~= nil then -- the item is held by player
         return
     end
 
@@ -151,6 +154,11 @@ local function PickUpAction(inst)
     end
 
     inst.brain:IgnoreItem(item)
+
+    if item.components.inventoryitem:IsHeld() then
+        local container = item.components.inventoryitem.owner
+        return BufferedAction(inst, container, ACTIONS.LOAD, item, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+    end
 
     return BufferedAction(inst, item, ACTIONS.PICKUP, nil, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
 end

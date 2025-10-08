@@ -13,6 +13,7 @@ local actionhandlers =
     ActionHandler( ACTIONS.STORE,     "store"  ),
     ActionHandler( ACTIONS.PLANTSOIL, "store"  ),
     ActionHandler( ACTIONS.INTERACT_WITH, "store"),
+    ActionHandler( ACTIONS.LOAD, "store"),
 }
 
 ------------------------------------------------------------------------------------------------------------------------------
