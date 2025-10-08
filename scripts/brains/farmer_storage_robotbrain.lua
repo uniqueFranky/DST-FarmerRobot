@@ -44,6 +44,82 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
+local function FindFirstEntityWithTag(inst, tag)
+    local x, y, z = StorageRobotCommon.GetSpawnPoint(inst):Get()
+    local ents = TheSim:FindEntities(x, y, z, TUNING.STORAGE_ROBOT_WORK_RADIUS, {tag}, nil)
+    for i, ent in ipairs(ents) do
+        return ent
+    end
+    return nil
+end
+
+local function FindItemToPickup_filter(inst, item, match_item)
+    -- Ignore ourself and other storage robots.
+    if item:HasTag("storagerobot") then
+        return
+    end
+
+    if not (item.components.inventoryitem ~= nil and
+        item.components.inventoryitem.canbepickedup and
+        item.components.inventoryitem.cangoincontainer and
+        not item.components.inventoryitem:IsHeld())
+    then
+        return
+    end
+
+    if item.Physics ~= nil and item.Physics:IsActive() and checkbit(item.Physics:GetCollisionMask(), inst.Physics:GetCollisionGroup()) then
+        return -- No items with physics and that we collide with, like pickable creatures, moles...
+    end
+
+    if not item:IsOnPassablePoint() or item:GetCurrentPlatform() ~= inst:GetCurrentPlatform() then
+        return
+    end
+
+    if inst.brain ~= nil and inst.brain:ShouldIgnoreItem(item) then
+        return
+    end
+
+    if match_item ~= nil and not (item.prefab == match_item.prefab and item.skinname == match_item.skinname) then
+        return
+    end
+
+    if item.components.bait ~= nil and item.components.bait.trap ~= nil then -- Do not steal baits.
+        return
+    end
+
+    if item.components.trap ~= nil then
+        return
+    end
+
+    if FindFirstEntityWithTag(inst, "soil") == nil then
+        return
+    end
+
+    return item
+end
+
+local PICKUP_MUST_TAGS =
+{
+    "_inventoryitem",
+    "deployedfarmplant"
+}
+
+local function FindItemToPickup(inst, match_item)
+    local x, y, z    = inst.Transform:GetWorldPosition()
+    local sx, xy, sz = StorageRobotCommon.GetSpawnPoint(inst):Get()
+
+    local ents = TheSim:FindEntities(x, y, z, TUNING.STORAGE_ROBOT_WORK_RADIUS, PICKUP_MUST_TAGS, nil)
+
+    for i, ent in ipairs(ents) do
+        if ent:GetDistanceSqToPoint(sx, xy, sz) <= TUNING.STORAGE_ROBOT_WORK_RADIUS * TUNING.STORAGE_ROBOT_WORK_RADIUS then
+            local item = FindItemToPickup_filter(inst, ent, match_item)
+            if item ~= nil then
+                return item
+            end
+        end
+    end
+end
+
 local function PickUpAction(inst)
 	if inst.LOW_BATTERY_GOHOME and
 		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
@@ -68,7 +144,7 @@ local function PickUpAction(inst)
 
     ----------------
 
-    item = StorageRobotCommon.FindItemToPickupAndStore(inst, item)
+    item = FindItemToPickup(inst, item)
 
     if item == nil then
         return
@@ -97,9 +173,14 @@ local function StoreItemAction(inst)
 
     inst.brain:UnignoreItem()
 
-    local container = StorageRobotCommon.FindContainerWithItem(inst, item)
-
-    return container ~= nil and BufferedAction(inst, container, ACTIONS.STORE, item) or nil
+    if item:HasTag("deployedfarmplant") then -- find a farm to plant the seed
+        local farm = FindFirstEntityWithTag(inst, "soil")
+        if farm ~= nil then
+            return BufferedAction(inst, farm, ACTIONS.PLANTSOIL, item)
+        end
+    end
+    return nil
+    
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -130,14 +211,25 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
+local function TendToPlantAction(inst)
+    local plant = FindFirstEntityWithTag(inst, "tendable_farmplant")
+    if plant == nil then
+        return
+    end
+    return BufferedAction(inst, plant, ACTIONS.INTERACT_WITH)
+end
+
+---------------------------------------------------------------------------------------------------
+
 function StorageRobotBrain:OnStart()
     local root = PriorityNode(
     {
         WhileNode( function() return not self.inst.sg:HasAnyStateTag("busy", "broken") end, "NO BRAIN WHEN BUSY OR BROKEN",
             PriorityNode({
-                DoAction( self.inst, PickUpAction,     "Pick Up Item",    true ),
-                DoAction( self.inst, StoreItemAction,  "Store Item",      true ),
-                DoAction( self.inst, GoHomeAction,     "Return to spawn", true ),
+                DoAction( self.inst, PickUpAction,      "Pick Up Item",    true ),
+                DoAction( self.inst, StoreItemAction,   "Store Item",      true ),
+                DoAction( self.inst, TendToPlantAction, "Tend to Plant",   true ),
+                DoAction( self.inst, GoHomeAction,      "Return to spawn", true ),
 				ParallelNode{
 					StandStill(self.inst),
 					SequenceNode{

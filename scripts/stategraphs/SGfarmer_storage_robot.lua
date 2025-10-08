@@ -11,6 +11,8 @@ local actionhandlers =
 {
     ActionHandler( ACTIONS.PICKUP,    "pickup" ),
     ActionHandler( ACTIONS.STORE,     "store"  ),
+    ActionHandler( ACTIONS.PLANTSOIL, "store"  ),
+    ActionHandler( ACTIONS.INTERACT_WITH, "store"),
 }
 
 ------------------------------------------------------------------------------------------------------------------------------
