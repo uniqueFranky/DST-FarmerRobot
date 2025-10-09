@@ -598,6 +598,13 @@ local function fn()
     inst.components.trader:SetOnRefuse(OnRefuseItemFromPlayer)
     inst.components.trader.deleteitemonaccept = false
 
+    inst:AddComponent("wateryprotection")
+    inst.components.wateryprotection.addwetness = TUNING.PREMIUMWATERINGCAN_WATER_AMOUNT
+    inst.components.wateryprotection.
+
+    inst:AddComponent("chargableonceusage")
+    inst.components.chargableonceusage.usage = 0
+
     inst:SetStateGraph("SGfarmer_storage_robot")
     inst:SetBrain(brain)
 

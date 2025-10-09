@@ -1,5 +1,3 @@
---Used by: storage_robot, winona_storage_robot
-
 require "behaviours/standstill"
 local StorageRobotCommon = require "prefabs/storage_robot_common"
 
@@ -51,6 +49,12 @@ local function FindFirstEntityWithTag(inst, tag)
         return ent
     end
     return nil
+end
+
+local function FindAllEntitiesWithTag(inst, tag)
+    local x, y, z = StorageRobotCommon.GetSpawnPoint(inst):Get()
+    local ents = TheSim:FindEntities(x, y, z, TUNING.STORAGE_ROBOT_WORK_RADIUS, {tag}, nil)
+    return ents
 end
 
 local function FindSeedToPickup_filter(inst, item, match_item)
@@ -190,11 +194,51 @@ local function PlantAction(inst)
     if item:HasTag("deployedfarmplant") then -- find a farm to plant the seed
         local farm = FindFirstEntityWithTag(inst, "soil")
         if farm ~= nil then
-            return BufferedAction(inst, farm, ACTIONS.PLANTSOIL, item)
+            return BufferedAction(inst, farm, ACTIONS.PLANTSOIL, item, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
         end
     end
     return nil
     
+end
+
+---------------------------------------------------------------------------------------------------
+
+local function FillAction(inst)
+	if inst.LOW_BATTERY_GOHOME and
+		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
+		StorageRobotCommon.GetSpawnPoint(inst)
+	then
+		return
+	end
+
+    local waterSource = FindFirstEntityWithTag(inst, "watersource")
+    if waterSource == nil then
+        return
+    end
+
+    if inst.components.chargableonceusage.usage > 0 then
+        return
+    end
+
+    return BufferedAction(inst, waterSource, ACTIONS.AUTO_FILL, inst)
+end
+
+
+local function WaterAction(inst)
+	if inst.LOW_BATTERY_GOHOME and
+		inst.components.fueled:GetPercent() < TUNING.WINONA_STORAGE_ROBOT_LOW_FUEL_PCT and
+		StorageRobotCommon.GetSpawnPoint(inst)
+	then
+		return
+	end
+    local plants = FindAllEntitiesWithTag(inst, "farm_plant")
+    for i, v in ipairs(plants) do
+        if v.components.farmplantstress ~= nil and v.components.farmplantstress.stressors_testfns["moisture"] ~= nil then
+            if v.components.farmplantstress.stressors_testfns["moisture"](v, nil, true) then
+                return BufferedAction(inst, v, ACTIONS.AUTO_POUR_WATER, inst, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+            end
+        end
+    end
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -237,7 +281,7 @@ local function TendToPlantAction(inst)
     if plant == nil then
         return
     end
-    return BufferedAction(inst, plant, ACTIONS.INTERACT_WITH)
+    return BufferedAction(inst, plant, ACTIONS.INTERACT_WITH, nil, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -250,6 +294,8 @@ function StorageRobotBrain:OnStart()
                 DoAction( self.inst, PickUpSeedAction,      "Pick Up Seed",    true ),
                 DoAction( self.inst, PlantAction,       "Plant Seed",      true ),
                 DoAction( self.inst, TendToPlantAction, "Tend to Plant",   true ),
+                DoAction(self.inst, FillAction, "Fill up the water", true),
+                DoAction(self.inst, WaterAction, "Water the plants", true),
                 DoAction( self.inst, GoHomeAction,      "Return to spawn", true ),
 				ParallelNode{
 					StandStill(self.inst),

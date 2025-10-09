@@ -14,6 +14,8 @@ local actionhandlers =
     ActionHandler( ACTIONS.PLANTSOIL, "pickup"  ),
     ActionHandler( ACTIONS.INTERACT_WITH, "store"),
     ActionHandler( ACTIONS.LOAD,      "pickup"),
+    ActionHandler( ACTIONS.AUTO_FILL, "pickup"),
+    ActionHandler( ACTIONS.AUTO_POUR_WATER,"store"),
 }
 
 ------------------------------------------------------------------------------------------------------------------------------

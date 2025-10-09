@@ -12,17 +12,20 @@ client_only_mod = false
 all_clients_require_mod = true
 api_version = 10
 
-configuration_options = {{
-    name = "enable_auto_plant",
-    hover = "Enable auto plant.",
-    options = {{
-        description = "Enable", 
+configuration_options = {
+    {
+        name = "enable_auto_plant",
         hover = "Enable auto plant.",
-        data = true
-    }, {
-        description = "Disable",
-        hover = "Disable auto plant.",
-        data = false
-    }},
-    default = true
-}}
+        options = {{
+            description = "Enable", 
+            hover = "Enable auto plant.",
+            data = true
+        }, {
+            description = "Disable",
+            hover = "Disable auto plant.",
+            data = false
+        }},
+        default = true
+    }
+
+}
