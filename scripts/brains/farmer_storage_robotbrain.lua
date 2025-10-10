@@ -231,6 +231,11 @@ local function WaterAction(inst)
 	then
 		return
 	end
+
+    if inst.components.chargableonceusage.usage < 1 then
+        return
+    end
+
     local plants = FindAllEntitiesWithTag(inst, "farm_plant")
     for i, v in ipairs(plants) do
         if v.components.farmplantstress ~= nil and v.components.farmplantstress.stressors_testfns["moisture"] ~= nil then
@@ -286,6 +291,77 @@ end
 
 ---------------------------------------------------------------------------------------------------
 
+local function GetTilesWithPlants(inst)
+    local plants = FindAllEntitiesWithTag(inst, "farm_plant")
+    local results = {}
+    local seen_tiles = {}
+
+    for i, plant in ipairs(plants) do
+        local x, y, z = plant.Transform:GetWorldPosition()
+        local tile_x, tile_y = TheWorld.Map:GetTileCoordsAtPoint(x, y, z)
+        local key = tile_x .. "," .. tile_y
+        if not seen_tiles[key] then
+            table.insert(results, {tile_x, tile_y})
+            seen_tiles[key] = true
+        end
+    end
+    return results
+end
+
+local function GetPlantsOnTile(tile_x, tile_y)
+    local x, y, z = TheWorld.Map:GetTileCenterPoint(tile_x, tile_y)
+    local nearby_plants = TheSim:FindEntities(x, y, z, TILE_SCALE / 2 * 1.1, { "farm_plant" }, nil)
+    local results = {}
+    for i, plant in ipairs(nearby_plants) do
+        local px, py, pz = plant.Transform:GetWorldPosition()
+        local ptx, pty = TheWorld.Map:GetTileCoordsAtPoint(px, py, pz)
+        if ptx == tile_x and pty == tile_y then
+            table.insert(results, plant)
+        end
+    end
+    return results
+end
+
+local function CalculateNutrientsNeededOnTile(tile_x, tile_y)
+    local needed = {0, 0, 0}
+    local n1, n2, n3 = TheWorld.components.farming_manager:GetTileNutrients(tile_x, tile_y)
+    local nutrients = {n1, n2, n3}
+    local plants = GetPlantsOnTile(tile_x, tile_y)
+
+    for _, plant in ipairs(plants) do
+        local consume = plant.plant_def and plant.plant_def.nutrient_consumption or {0, 0, 0}
+        local restore = plant.plant_def and plant.plant_def.nutrient_restoration or {0, 0, 0}
+        local num_restore = 0
+        local total_consume = 0
+
+        for n_type = 1, 3 do
+            if nutrients[n_type] >= consume[n_type] then
+                nutrients[n_type] = nutrients[n_type] - consume[n_type]
+            else
+                needed[n_type] = needed[n_type] + (consume[n_type] - nutrients[n_type])
+                nutrients[n_type] = 0
+            end
+            total_consume = total_consume + consume[n_type]
+            if restore[n_type] then
+                num_restore = num_restore + 1
+            end
+        end
+
+        if num_restore > 0 then
+            for n_type = 1, 3 do
+                if restore[n_type] then
+                    nutrients[n_type] = nutrients[n_type] + (total_consume / num_restore)
+                end
+            end
+        end
+    end
+
+    return needed
+end
+
+---------------------------------------------------------------------------------------------------
+
+
 function StorageRobotBrain:OnStart()
     local root = PriorityNode(
     {
@@ -296,6 +372,14 @@ function StorageRobotBrain:OnStart()
                 DoAction( self.inst, TendToPlantAction, "Tend to Plant",   true ),
                 DoAction(self.inst, FillAction, "Fill up the water", true),
                 DoAction(self.inst, WaterAction, "Water the plants", true),
+                -- ActionNode(function() 
+                --     local tiles = GetTilesWithPlants(self.inst)
+                --     for i, tile in ipairs(tiles) do
+                --         local tx = tile[1]
+                --         local ty = tile[2]
+                --         local needed = CalculateNutrientsNeededOnTile(tx, ty)
+                --     end
+                -- end),
                 DoAction( self.inst, GoHomeAction,      "Return to spawn", true ),
 				ParallelNode{
 					StandStill(self.inst),
