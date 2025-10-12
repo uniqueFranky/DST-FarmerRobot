@@ -35,6 +35,9 @@ The mod hasn't undergone efficient test, including multi-player scenarios.
 
 You'd better have your game saves backuped before loading the mod.
 
+## Known Bugs
+- The robot will try to get seeds or fertilizers in Wilson's Beard.
+
 ## For Contributors
 I'm currently implementing the robot by referencing the official "storage_robot".
 
