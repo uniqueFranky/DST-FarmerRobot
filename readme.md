@@ -8,6 +8,8 @@ It currently supports:
 - Finding seeds on the ground and in containers and plant them in the farm soils.
 - Tending to plants that are currently suffering from "happiness" stress.
 - Finding a nearby pond as water source and water plants that need water.
+- Finding fertilizers in containers and fertilize plants in need.
+
 
 Note: No recipe has been added to the robot, so you can only craft it by calling `c_spawn("farmer_storage_robot")` in the console to spawn one for now.
 
@@ -24,7 +26,6 @@ I haven't uploaded it onto Steam Workshop, so currently the only way to install 
 I plan to add some new features into the mod, such as:
 
 - Support setting the ratio of plants on the same farm, so that plants can grow without fertilization stresss.
-- Support finding fertilizers in containers and fertilize plants in need.
 - Add a recipe to craft the robot.
 - Add fuels.
 
