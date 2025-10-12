@@ -16,6 +16,7 @@ local actionhandlers =
     ActionHandler( ACTIONS.LOAD,      "pickup"),
     ActionHandler( ACTIONS.AUTO_FILL, "pickup"),
     ActionHandler( ACTIONS.AUTO_POUR_WATER,"store"),
+    ActionHandler( ACTIONS.DEPLOY,    "store")
 }
 
 ------------------------------------------------------------------------------------------------------------------------------

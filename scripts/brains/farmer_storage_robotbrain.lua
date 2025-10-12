@@ -53,7 +53,7 @@ end
 
 local function FindAllEntitiesWithTag(inst, tag)
     local x, y, z = StorageRobotCommon.GetSpawnPoint(inst):Get()
-    local ents = TheSim:FindEntities(x, y, z, TUNING.STORAGE_ROBOT_WORK_RADIUS, {tag}, nil)
+    local ents = TheSim:FindEntities(x, y, z, TUNING.STORAGE_ROBOT_WORK_RADIUS, type(tag) ~= "table" and {tag} or tag, nil)
     return ents
 end
 
@@ -359,8 +359,127 @@ local function CalculateNutrientsNeededOnTile(tile_x, tile_y)
     return needed
 end
 
+
+local function PickUpFertilizerAction(inst)
+    if inst.components.inventory ~= nil and inst.components.inventory:GetFirstItemInAnySlot() ~= nil then
+        return nil
+    end
+    local tiles_with_plants = GetTilesWithPlants(inst)
+    local tiles_need_nutrient_of_type = {{}, {}, {}}
+    for _, tile in ipairs(tiles_with_plants) do
+        local tile_x, tile_y = tile[1], tile[2]
+        local needed_nutrients = CalculateNutrientsNeededOnTile(tile_x, tile_y)
+        for n_type = 1, 3 do
+            if needed_nutrients[n_type] > 0 then
+                table.insert(tiles_need_nutrient_of_type[n_type], {tile_x, tile_y})
+            end
+        end
+    end
+
+    local nutrient_items = FindAllEntitiesWithTag(inst, "fertilizer")
+    local items_provide_nutrient_of_type = {{}, {}, {}}
+    for _, item in ipairs(nutrient_items) do
+        if item.components.fertilizer ~= nil then
+            local nutrients = item.components.fertilizer.nutrients
+            for n_type = 1, 3 do
+                if nutrients[n_type] > 0 then
+                    table.insert(items_provide_nutrient_of_type[n_type], item)
+                end
+            end
+        end
+    end
+
+    for n_type = 1, 3 do
+        local tiles = tiles_need_nutrient_of_type[n_type]
+        local items = items_provide_nutrient_of_type[n_type]
+        if #tiles > 0 and #items > 0 then
+            for _, item in ipairs(items) do
+                if item.components.inventoryitem ~= nil and not inst.brain:ShouldIgnoreItem(item) then
+                    if item.components.inventoryitem:IsHeld() and item.components.inventoryitem.owner.components.inventory == nil then
+                        local container = item.components.inventoryitem.owner
+                        inst.brain:IgnoreItem(item)
+                        return BufferedAction(inst, container, ACTIONS.LOAD, item, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+                    elseif not item.components.inventoryitem:IsHeld() then
+                        inst.brain:IgnoreItem(item)
+                        return BufferedAction(inst, item, ACTIONS.PICKUP, nil, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+
+local function FertilizeTileAction(inst)
+    local tiles_need_nutrient_of_type = {{}, {}, {}}
+    local tiles_with_plants = GetTilesWithPlants(inst)
+    for _, tile in ipairs(tiles_with_plants) do
+        local tile_x, tile_y = tile[1], tile[2]
+        local needed_nutrients = CalculateNutrientsNeededOnTile(tile_x, tile_y)
+        for n_type = 1, 3 do
+            if needed_nutrients[n_type] > 0 then
+                table.insert(tiles_need_nutrient_of_type[n_type], {tile_x, tile_y})
+            end
+        end
+    end
+
+    local item = inst.components.inventory:GetFirstItemInAnySlot()
+    if item ~= nil and item.components.fertilizer ~= nil then
+        local nutrients = item.components.fertilizer.nutrients
+        for n_type = 1, 3 do
+            if nutrients[n_type] > 0 then
+                for _, tile in ipairs(tiles_need_nutrient_of_type[n_type]) do
+                    local tile_x, tile_y = tile[1], tile[2]
+                    local plants = GetPlantsOnTile(tile_x, tile_y)
+                    for _, plant in ipairs(plants) do
+                        return BufferedAction(inst, plant, ACTIONS.DEPLOY, item, plant:GetPosition(), nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 ---------------------------------------------------------------------------------------------------
 
+local function RestoreAction(inst)
+    if inst.components.inventory ~= nil then
+        local item = inst.components.inventory:GetFirstItemInAnySlot()
+        if item ~= nil then
+            local containers = FindAllEntitiesWithTag(inst, "_container")
+            local fridges = {}
+            local count_to_store = item.components.stackable ~= nil and item.components.stackable:StackSize() or 1
+            print("farmer robot: count to store " .. count_to_store)
+            print("farmer robot: num containers " .. #containers)
+            for _, container in ipairs(containers) do
+                if container:HasTag("fridge") then
+                    table.insert(fridges, container)
+                end
+            end
+            if item.components.perishable ~= nil then
+                for _, fridge in ipairs(fridges) do
+                    local accpet_count = fridge.components.container:CanAcceptCount(item, count_to_store)
+                    if accpet_count > 0 then
+                        inst.brain:UnignoreItem(item)
+                        return BufferedAction(inst, fridge, ACTIONS.STORE, item, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+                    end
+                end
+            end
+            for _, container in ipairs(containers) do
+                local accpet_count = container.components.container:CanAcceptCount(item, count_to_store)
+                if accpet_count > 0 then
+                    inst.brain:UnignoreItem(item)
+                    return BufferedAction(inst, container, ACTIONS.STORE, item, nil, nil, nil, nil, nil, inst.PICKUP_ARRIVE_DIST)
+                end
+            end
+            inst.components.inventory:DropItem(item, true, true)
+        end
+    end
+    return nil
+end
+---------------------------------------------------------------------------------------------------
 
 function StorageRobotBrain:OnStart()
     local root = PriorityNode(
@@ -372,15 +491,10 @@ function StorageRobotBrain:OnStart()
                 DoAction( self.inst, TendToPlantAction, "Tend to Plant",   true ),
                 DoAction(self.inst, FillAction, "Fill up the water", true),
                 DoAction(self.inst, WaterAction, "Water the plants", true),
-                -- ActionNode(function() 
-                --     local tiles = GetTilesWithPlants(self.inst)
-                --     for i, tile in ipairs(tiles) do
-                --         local tx = tile[1]
-                --         local ty = tile[2]
-                --         local needed = CalculateNutrientsNeededOnTile(tx, ty)
-                --     end
-                -- end),
-                DoAction( self.inst, GoHomeAction,      "Return to spawn", true ),
+                DoAction(self.inst, PickUpFertilizerAction, "Pick Up Fertilizer", true),
+                DoAction(self.inst, FertilizeTileAction, "Fertilize Tile", true),
+                DoAction(self.inst, RestoreAction, "Restore Item", true),
+                DoAction(self.inst, GoHomeAction,      "Return to spawn", true ),
 				ParallelNode{
 					StandStill(self.inst),
 					SequenceNode{
